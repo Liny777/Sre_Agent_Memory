@@ -1,0 +1,5 @@
+**
+!Dockerfile
+!requirements.txt
+!reme_local/
+!reme_local/*.py

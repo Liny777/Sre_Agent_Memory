@@ -1,0 +1,16 @@
+.venv/
+.local-data/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+.secrets/
+.backups/
+artifacts/
+compose.model.yaml
+*.sqlite3*
+*.tar
+*.tar.gz
+*.sha256
+.DS_Store

@@ -1,0 +1,38 @@
+services:
+  memory:
+    image: ${MEMORY_IMAGE:-sre-agent-memory:local}
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - target: 8765
+        published: "${MEMORY_HOST_PORT:-8765}"
+        host_ip: ${MEMORY_BIND_HOST:-127.0.0.1}
+    environment:
+      MEMORY_DATA_DIR: /data
+      MEMORY_AGENT_TOKEN_FILE: /run/secrets/memory_agent_token
+      MEMORY_REVIEWER_TOKEN_FILE: /run/secrets/memory_reviewer_token
+      MEMORY_DOCS_ENABLED: "${MEMORY_DOCS_ENABLED:-0}"
+      MEMORY_TENANT_ID: ${MEMORY_TENANT_ID:-demo}
+      MEMORY_AGENT_ID: ${MEMORY_AGENT_ID:-ops}
+      MEMORY_APP_ID: ${MEMORY_APP_ID:-checkout}
+      MEMORY_ENV: ${MEMORY_ENV:-test}
+    volumes:
+      - type: bind
+        source: ${MEMORY_HOST_DATA_DIR:-./.local-data}
+        target: /data
+        bind:
+          create_host_path: false
+    secrets:
+      - memory_agent_token
+      - memory_reviewer_token
+
+secrets:
+  memory_agent_token:
+    file: ${MEMORY_AGENT_TOKEN_PATH:-./.secrets/agent_token}
+  memory_reviewer_token:
+    file: ${MEMORY_REVIEWER_TOKEN_PATH:-./.secrets/reviewer_token}
