@@ -1,11 +1,12 @@
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, StringConstraints, model_validator
 
 
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")]
 Note = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1200)]
+OwnerType = Literal["agent", "app"]
 
 
 class StrictModel(BaseModel):
@@ -42,6 +43,17 @@ class CaptureRequest(StrictModel):
     question: Note
     evidence: list[Evidence] = Field(min_length=1, max_length=8)
     verified_root_cause: Note | None = None
+    target: OwnerType = "agent"
+    fact_key: Identifier | None = None
+    base_version: PositiveInt | None = None
+
+    @model_validator(mode="after")
+    def validate_target(self) -> Self:
+        if self.target == "app" and self.fact_key is None:
+            raise ValueError("App capture requires fact_key")
+        if self.target == "agent" and (self.fact_key is not None or self.base_version is not None):
+            raise ValueError("fact_key and base_version are only accepted for app capture")
+        return self
 
 
 class ReviewRequest(StrictModel):
@@ -51,9 +63,10 @@ class ReviewRequest(StrictModel):
 
 class RecallItem(StrictModel):
     memory_id: str
-    version: Literal[1] = 1
+    version: PositiveInt = 1
     text: str
     source_refs: list[SourceRef]
+    owner_type: OwnerType = Field(default="agent", exclude_if=lambda owner: owner == "agent")
 
 
 class RecallResponse(StrictModel):

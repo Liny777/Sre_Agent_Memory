@@ -1,6 +1,6 @@
 # SRE Agent Memory Service
 
-AgentScope `2.0.11` 通过 HTTP 调用独立的 Memory Service。服务以 SQLite 保存任务和审核状态，通过 ReMe `0.4.2.3` 写入正式 Workspace 并提供 BM25 召回。当前实现用于单授权范围、单实例试点。
+AgentScope `2.0.11` 通过 HTTP 调用独立的 Memory Service。服务以 SQLite 保存任务和审核状态，通过 ReMe `0.4.2.3` 写入正式 Workspace 并提供 BM25 召回。基础配置提供单实例 Agent 记忆。APP POC 可通过本地策略显式开启，按租户、应用和环境共享经审核的 APP 事实。
 
 内网部署从 Docker 镜像构建和导入开始，按运行手册配置凭据、持久数据目录、验收和回滚。[内网启动与部署](docs/内网启动与部署.md)
 
@@ -38,6 +38,14 @@ MEMORY_AGENT_TOKEN=local-agent-example MEMORY_REVIEWER_TOKEN=local-reviewer-exam
 
 本机 OpenAPI 页面位于 `http://127.0.0.1:8765/docs`。宿主和审核员使用各自的 Bearer token。默认授权范围为 `demo / ops / checkout / test`，可通过环境变量设置一组试点范围。服务以单进程运行，每个数据目录只有一个写入进程。可设置 `MEMORY_DATA_DIR` 指向另一个本地数据目录。
 
+### APP 记忆试点
+
+从包含 APP 代码的工作树运行，设置 `MEMORY_APP_POLICY_FILE` 读取本地凭据及授权范围。策略可为同一应用配置读写 Agent、APP 只读 Agent 和该应用环境的审核员。每次提交跟踪 `job_id`，同一 APP 事实各版本使用同一个 `memory_id`。APP 容器使用从当前源码构建的新标签。[APP 启动、策略与验收](docs/内网启动与部署.md#6-app-记忆试点)
+
+```sh
+.venv/bin/python -m unittest discover -s tests -p 'test_app*.py' -v
+```
+
 ## 3 接入 AgentScope
 
 复用宿主管理的 `httpx.AsyncClient`，以 Memory Service URL 初始化 `base_url`，从宿主可信任务上下文取得 `scope`。
@@ -72,5 +80,7 @@ with middleware.for_run(run_id=run_id, query=question, scope=scope):
 | [`provider.py`](reme_local/provider.py) | ReMe Workspace、Auto Memory、BM25、索引版本确认 |
 | [`service.py`](reme_local/service.py) | 本地 HTTP、任务状态、审核发布、停用和 SQLite 恢复 |
 | [`schema.py`](reme_local/schema.py) | 传输契约、脱敏和来源引用 |
+| [`access.py`](reme_local/access.py) | Agent 与 APP 访问范围、本地策略和审核权 |
+| [`app_workspaces.py`](reme_local/app_workspaces.py) | APP 上线 Workspace 隔离和 ReMe SDK 复用 |
 
 部署流程及后续接入 PG、服务身份、任务数据和运维资产 UI 的核对项见运行手册。[内网启动与部署](docs/内网启动与部署.md)

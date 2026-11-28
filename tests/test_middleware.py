@@ -10,6 +10,7 @@ import httpx
 from pydantic import BaseModel
 
 from reme_local.middleware import MemoryServiceClient, SREMemoryMiddleware
+from reme_local.schema import RecallResponse
 
 
 SCOPE = {"tenant_id": "demo", "agent_id": "ops", "app_id": "checkout", "env": "test"}
@@ -82,6 +83,28 @@ class MiddlewareTest(unittest.IsolatedAsyncioTestCase):
             return httpx.Response(503)
         if run_id == "malformed":
             return httpx.Response(200, json={"items": "invalid"})
+        if run_id == "mixed":
+            response = RecallResponse.model_validate({"items": [
+                {
+                    "memory_id": "memory-app",
+                    "version": 2,
+                    "owner_type": "app",
+                    "text": "应用诊断经验",
+                    "source_refs": [{"source_type": "tool", "source_id": "tool-app"}],
+                },
+                {
+                    "memory_id": "memory-agent",
+                    "version": 1,
+                    "owner_type": "agent",
+                    "text": "Agent 诊断经验",
+                    "source_refs": [{"source_type": "session", "source_id": "session-agent"}],
+                },
+            ]})
+            payload = response.model_dump(mode="json")
+            self.assertEqual(payload["items"][0]["owner_type"], "app")
+            self.assertNotIn("owner_type", payload["items"][1])
+            self.assertEqual(payload["items"][1]["version"], 1)
+            return httpx.Response(200, json=payload)
         return httpx.Response(200, json={"items": [{
             "memory_id": "memory-111",
             "version": 1,
@@ -109,13 +132,25 @@ class MiddlewareTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([len(hints) for hints in self.model.hints], [1, 0, 0, 1])
         self.assertEqual(memory_hints(self.agent.state.context), [])
         hint = self.model.hints[0][0]
-        self.assertIn("memory-111 v1 | session:session-111, tool:tool-111", hint)
+        self.assertIn("memory-111 v1 | session:session-111, tool:tool-111 | owner:agent", hint)
         self.assertLessEqual(len(hint.encode()), 2000)
         self.assertGreater(len(hint.encode()), 1900)
         wire = self.model.wire_messages[0]
         self.assertEqual(wire[0]["role"], "system")
         self.assertEqual(wire[-1]["role"], "user")
         self.assertEqual(wire[-1]["content"][0]["text"], hint)
+
+    async def test_mixed_owners_show_their_sources_and_published_versions(self):
+        user_msg = UserMsg(name="operator", content=QUESTION)
+        with self.middleware.for_run(run_id="mixed", query=QUESTION, scope=SCOPE):
+            await self.agent.reply(user_msg)
+            await self.agent.reply(user_msg)
+
+        self.assertEqual(self.requests, ["mixed"])
+        self.assertEqual([len(hints) for hints in self.model.hints], [1, 0])
+        hint = self.model.hints[0][0]
+        self.assertIn("memory-app v2 | tool:tool-app | owner:app", hint)
+        self.assertIn("memory-agent v1 | session:session-agent | owner:agent", hint)
 
     async def test_unavailable_invalid_and_timed_out_memory_leave_diagnosis_running(self):
         user_msg = UserMsg(name="operator", content=QUESTION)

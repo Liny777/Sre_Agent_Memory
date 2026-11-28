@@ -116,7 +116,7 @@ class SREMemoryMiddleware(MiddlewareBase):
                 f"{ref.source_type}:{ref.source_id}" for ref in item.source_refs[:9]
             )
             memory_id = " ".join(item.memory_id.split())[:128]
-            prefix = f"\n[{memory_id} v{item.version} | {sources}] "
+            prefix = f"\n[{memory_id} v{item.version} | {sources} | owner:{item.owner_type}] "
             available = remaining - len(prefix.encode())
             if available <= 0:
                 continue
